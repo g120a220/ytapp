@@ -91,7 +91,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 document.addEventListener('change',async e=>{if(e.target.dataset.a==='file'&&e.target.files[0]){await take(await e.target.files[0].text());e.target.value=''}});
 
 /* ── YouTube 播放器 ── */
-let P,ready,vid,cur=null,line=-1,stopAt=null,loop=0,over=false,mode='watch',hintT;
+let P,ready,vid,cur=null,line=-1,stopAt=null,loop=0,over=false,rng=null,mode='watch',hintT;
 const yt=()=>ready||=new Promise((ok,no)=>{window.onYouTubeIframeAPIReady=()=>{P=new YT.Player('yt',{width:'100%',height:'100%',playerVars:{playsinline:1,rel:0,cc_load_policy:0},events:{onReady:()=>ok(P),onStateChange:onState,onError:ev=>hint([101,150,153].includes(ev.data)?'這支影片不能在這裡播，請換一支。':'影片讀不到，可能已下架，請換一支。')}})};
   const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>{ready=null;s.remove();hint('連不到 YouTube，請確認網路後再點一次。');no(new Error('offline'))};document.head.append(s)});
 const hint=m=>{$('#hint').hidden=!m;$('#hint').textContent=m||''};
@@ -106,13 +106,14 @@ let lastT=0;setInterval(()=>{const now=Date.now(),dt=(now-lastT)/1e3;lastT=now;i
   if((playing()||mode!=='watch')&&dt<2)S.sec[today()]=(S.sec[today()]||0)+dt;
   if(!playing()||!cur||vid!==cur.vid)return;const t=P.getCurrentTime();
   if(mode!=='watch'){if(stopAt!==null&&t>=stopAt+.2)pause();return}
+  if(loop===3&&rng&&rng[1]!==null&&t>=cur.lines[rng[1]].e+.15)return void P.seekTo(Math.max(0,cur.lines[rng[0]].s-.15),true);
   const L0=cur.lines[0],LZ=cur.lines.at(-1);if(t>=LZ.e+.4){if(loop===2)return void P.seekTo(Math.max(0,L0.s-.15),true);if(t<LZ.e+3){pause();line=-1;over=true;hint('這段看完了。按播放再聽一次，或去「練習」。');return}}
   if(loop===1&&line>=0&&t>=cur.lines[line].e+.15){P.seekTo(Math.max(0,cur.lines[line].s-.15),true);return}
   let i=-1;for(let j=0;j<cur.lines.length&&cur.lines[j].s<=t+.15;j++)i=j;if(loop!==1&&i!==line&&i>=0)mark(i)},100);
 setInterval(()=>{if(!$('#les').hidden)save()},15e3);addEventListener('pagehide',save);
 
 /* ── 看影片 ── */
-function openL(id,m){cur=L.get(id);line=-1;mode='';loop=0;over=false;dock();$('#les').hidden=false;document.body.classList.add('les');$('#ttl').innerHTML=esc(cur.title)+(cur.sub?`<small>${esc(cur.sub)}</small>`:'');$('#tabs').hidden=false;hint('');render();
+function openL(id,m){cur=L.get(id);line=-1;mode='';loop=0;rng=null;over=false;dim(false);dock();$('#les').hidden=false;document.body.classList.add('les');$('#ttl').innerHTML=esc(cur.title)+(cur.sub?`<small>${esc(cur.sub)}</small>`:'');$('#tabs').hidden=false;hint('');render();
   const star=i=>S.srs[key(id,i)]?'true':'false';
   $('#subs').innerHTML=cur.lines.map((r,i)=>`<div class="ln" data-i="${i}"><button class="t"><span class="en">${esc(r.en)}</span><span class="z">${esc(r.zh)}</span></button><button class="st" aria-label="收藏到複習" aria-pressed="${star(i)}"><svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg></button></div>`).join('');$('#subs').scrollTop=0;
   setMode(m);yt().then(()=>{if(cur&&cur.id===id&&m==='watch'){vid=cur.vid;P.cueVideoById({videoId:vid,startSeconds:Math.max(0,cur.lines[0].s-.15)})}}).catch(()=>{})}
@@ -125,14 +126,21 @@ const variant=(id,g,[zh,en])=>({t:'s',id,g,v:{zh,en,k:words(en).map((w,i)=>[w.le
 function mark(i){line=i;$$('.ln.on').forEach(x=>x.classList.remove('on'));const e=$(`.ln[data-i="${i}"]`);if(!e)return;e.classList.add('on');const b=$('#subs');b.scrollTo({top:e.offsetTop-b.offsetTop-b.clientHeight/3,behavior:'smooth'})}
 function go(i){i=clamp(i,0,cur.lines.length-1);over=false;hint('');mark(i);clip(cur.vid,cur.lines[i].s,null)}
 $('#tabs').onclick=e=>{const m=e.target.dataset.m;if(m)setMode(m)};
-$('#subs').onclick=e=>{const l=e.target.closest('.ln');if(!l)return;const i=+l.dataset.i,b=e.target.closest('.st');if(b){const k=key(cur.id,i);if(S.srs[k])delete S.srs[k];else S.srs[k]={n:0,d:today()+1};save();b.setAttribute('aria-pressed',!!S.srs[k])}else go(i)};
+$('#subs').onclick=e=>{const l=e.target.closest('.ln');if(!l)return;const i=+l.dataset.i,b=e.target.closest('.st');if(b){const k=key(cur.id,i);if(S.srs[k])delete S.srs[k];else S.srs[k]={n:0,d:today()+1};save();b.setAttribute('aria-pressed',!!S.srs[k])}
+  else if(loop===3&&rng[1]===null){if(rng[0]===null){rng[0]=i;paint();hint('再點最後一句。只要一句就再點它一次。')}else{rng=[Math.min(rng[0],i),Math.max(rng[0],i)];paint();go(rng[0])}}else go(i)};
+const paint=()=>$$('.ln').forEach(e=>{const i=+e.dataset.i;e.classList.toggle('in',!!rng&&rng[0]!==null&&i>=rng[0]&&i<=(rng[1]??rng[0]))});
+/* 聽模式：全黑畫面、螢幕不自動關，重複播放目前的循環範圍 */
+let lock;async function awake(){try{lock=await navigator.wakeLock?.request('screen')}catch(e){}}
+function dim(on){document.body.classList.toggle('dim',on);$('#dimb').textContent=on?'離開':'聽模式';if(on)awake();else{lock?.release?.().catch(()=>{});lock=null}}
+$('#dimb').onclick=()=>{const on=!document.body.classList.contains('dim');if(on){setMode('watch');if(!loop||loop===3&&rng[1]===null){loop=2;rng=null;paint();hint('');dock()}}dim(on);if(on&&!playing())$('#d-pp').click();if(line>=0)mark(line)};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.body.classList.contains('dim'))awake()});
 $('#d-prev').onclick=()=>go(line-1);$('#d-next').onclick=()=>go(line+1);
 $('#d-pp').onclick=()=>playing()?pause():!over&&line>=0&&P&&vid===cur.vid&&P.playVideo?(P.playVideo(),P.setPlaybackRate(S.spd)):go(0);
-$('#d-loop').onclick=()=>{loop=(loop+1)%3;dock();if(loop&&line<0)go(0)};
+$('#d-loop').onclick=()=>{loop=(loop+1)%4;rng=loop===3?[null,null]:null;dock();paint();hint(loop===3?'點你要的第一句，再點最後一句。':'');if((loop===1||loop===2)&&line<0)go(0)};
 $('#d-spd').onclick=()=>{const a=[.75,1,1.25,1.5];S.spd=a[(a.indexOf(S.spd)+1)%4];save();dock();if(P&&P.setPlaybackRate)P.setPlaybackRate(S.spd)};
 $('#d-txt').onclick=()=>{S.txt=(S.txt+1)%4;save();dock()};
-function dock(){$('#d-loop').innerHTML=['不','單句','整段'][loop]+'<br>循環';$('#d-loop').setAttribute('aria-pressed',!!loop);$('#d-spd').innerHTML=S.spd+'x<br>速度';$('#d-txt').innerHTML=['中英','英文','中文','不看'][S.txt]+'<br>字幕';$('#subs').className=['','nz','ne','ne nz'][S.txt];$('#d-pp').innerHTML=playing()?ICON.pause:ICON.play}
-$('#back').onclick=()=>{pause();stopRec();clearTimeout(hintT);$('#les').hidden=true;document.body.classList.remove('les');cur=null;mode='';save();render()};
+function dock(){$('#d-loop').innerHTML=['不','單句','整段','自選'][loop]+'<br>循環';$('#d-loop').setAttribute('aria-pressed',!!loop);$('#d-spd').innerHTML=S.spd+'x<br>速度';$('#d-txt').innerHTML=['中英','英文','中文','不看'][S.txt]+'<br>字幕';$('#subs').className=['','nz','ne','ne nz'][S.txt];$('#d-pp').innerHTML=playing()?ICON.pause:ICON.play}
+$('#back').onclick=()=>{dim(false);pause();stopRec();clearTimeout(hintT);$('#les').hidden=true;document.body.classList.remove('les');cur=null;mode='';save();render()};
 
 /* ── 練習：先聽懂，再說出來 ── */
 let Q=[],at=0,total=0,tally,review=false;
