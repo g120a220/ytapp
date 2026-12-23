@@ -1,5 +1,5 @@
 'use strict';
-const VERSION=6;
+const VERSION=7;
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const DAY=864e5,STEPS=[1,3,7,14,30,60],DUE_MAX=8,NEED=12,CEFR=['A1','A2','B1','B2','C1','C2'];
@@ -8,7 +8,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mmss=s=>Math.floor(s/60)+':'+Stri
 const WORD=/[A-Za-z]+(?:['’][A-Za-z]+)*/g,words=t=>t.match(WORD)||[];
 
 /* ── 存檔：紀錄放 localStorage，字幕放 IndexedDB ── */
-let S={l:3.6,s:2.8,nl:0,ns:0,done:{},heard:{},srs:{},bad:{},sec:{},gr:{},bk:0,quiet:false,spd:1,txt:0};
+let S={l:3.6,s:2.8,nl:0,ns:0,done:{},heard:{},mic:{},srs:{},bad:{},sec:{},gr:{},bk:0,quiet:false,spd:1,txt:0};
 try{S={...S,...JSON.parse(localStorage.ytapp||'{}')}}catch(e){}
 const save=()=>{try{localStorage.ytapp=JSON.stringify(S)}catch(e){toast('手機空間不足，這次紀錄沒存到')}};
 /* 只留給母語者看的影片，英文教學類不顯示 */
@@ -89,7 +89,7 @@ function lvl(){const t=today(),d=[...Array(7)].map((_,i)=>[(t-6+i),(S.sec[t-6+i]
   $('#lvl').innerHTML=`<h1>你的程度</h1>${ruler()}<p>${known('l')&&known('s')?`聽力約 ${cefr(S.l)}，口說約 ${cefr(S.s)}。`:`再答 ${Math.max(0,NEED-S.nl)} 題聽力、${Math.max(0,NEED-S.ns)} 題口說，就能估出程度。`}</p><p class="mut">這是依你在這裡的答題估的，不是正式檢定。口說看你能不能把中文意思說成英文，聽不出發音和流暢度。</p>
   <h2>最近七天，${Math.round(sum)} 分鐘</h2><div class="bars">${d.map(([n,m])=>`<div><i style="height:${Math.round(m/mx*84)}px"></i>${wd[((n%7)+7)%7]}</div>`).join('')}</div>
   ${weaks()}<h2>設定</h2><button class="w" data-a="quiet" aria-pressed="${S.quiet}">${S.quiet?'安靜模式：開（在心裡說，不用麥克風）':'安靜模式：關（可以出聲和錄音）'}</button>
-  <h2>找新影片時填這個數字</h2><p><b style="font-size:26px">${S.l.toFixed(1)}</b></p><h2>更新</h2>${upBox()}<div class="row"><span>目前是第 ${VERSION} 版</span><button class="fix" data-a="check">檢查更新</button></div><h2>備份</h2><p class="mut">紀錄只存在這台裝置。換手機或清除瀏覽資料前先備份。</p><div class="row"><button data-a="backup">下載備份</button><label class="file"><input type="file" accept=".json,application/json" data-a="file"><span>還原備份</span></label></div>`}
+  <h2>找新影片時填這個數字</h2><p><b style="font-size:26px">${S.l.toFixed(1)}</b></p>${S.mic.ok||Object.keys(S.mic).length?`<h2>語音辨識紀錄</h2><p class="mut">成功 ${S.mic.ok||0} 次${Object.entries(S.mic).filter(([k])=>k!=='ok').map(([k,n])=>`，${esc(k)} ${n} 次`).join('')}</p>`:''}<h2>更新</h2>${upBox()}<div class="row"><span>目前是第 ${VERSION} 版</span><button class="fix" data-a="check">檢查更新</button></div><h2>備份</h2><p class="mut">紀錄只存在這台裝置。換手機或清除瀏覽資料前先備份。</p><div class="row"><button data-a="backup">下載備份</button><label class="file"><input type="file" accept=".json,application/json" data-a="file"><span>還原備份</span></label></div>`}
 let undo;const dl=(name,o)=>{const f=new File([JSON.stringify(o)],name,{type:'application/json'});if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]}))return void navigator.share({files:[f]}).catch(()=>{});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.v){view=d.v;render();scrollTo(0,0)}else if(d.open)openL(d.open,'watch');else if('t' in d){topic=d.t;render()}
@@ -211,7 +211,24 @@ function cloze(q,r){const ws=words(r.en),k=r.k[Math.floor(Math.random()*Math.min
     score('l',r.bl,ok?(tries>2?.6:1):0);tally.l[ok?0:1]++;$('.big').innerHTML=hide(r.en,[k],m=>`<mark>${m}</mark>`);$('#fb').innerHTML=`<p style="margin-top:14px">${esc(r.zh)}</p><button class="pri w" id="nx">下一題</button>`;$('#nx').onclick=next})}
 /* 說 */
 let rec,recURL,sr;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-function stopRec(){if(rec&&rec.state==='recording')rec.stop();rec=null;if(sr){sr.onresult=sr.onerror=sr.onend=null;sr.abort();sr=null}}
+function stopRec(){if(rec&&rec.state==='recording')rec.stop();rec=null;if(sr){const x=sr;sr=null;release(x)}}
+/* 手機的麥克風一次只能給一個人用：等上一次真的放掉，才開下一次 */
+let freed=Promise.resolve();
+function release(x){x.onstart=x.onresult=x.onerror=null;freed=new Promise(ok=>{x.onend=ok;setTimeout(ok,800)});try{x.abort()}catch(e){}}
+/* 聽你說：中間停頓不會中斷，停 2.5 秒才算說完；手機沒接上會自動再試兩次 */
+function listen(btn,ms,done,fail){let tries=0;
+  const count=c=>{S.mic[c]=(S.mic[c]||0)+1;save()};
+  const start=async()=>{await freed;if(!btn.isConnected)return;const x=sr=new SR();let heard='',err='',tm;x.lang='en-US';x.interimResults=true;x.continuous=true;
+    const after=(s,f)=>{clearTimeout(tm);tm=setTimeout(()=>sr===x&&f(),s)};
+    const settle=()=>{if(sr!==x)return;clearTimeout(tm);sr=null;release(x);
+      if(heard){count('ok');return done(heard)}const c=err||'no-speech';count(c);
+      if(tries<2&&!btn.stopped&&!['no-speech','not-allowed'].includes(c)){tries++;ms('麥克風沒接上，再試一次，先不要說…');return setTimeout(start,600)}fail(c)};
+    const stop=()=>{try{x.stop()}catch(e){}after(1500,settle)};btn.finish=stop;
+    x.onstart=()=>{ms('請說…說完停一下就好');after(9000,stop)};
+    x.onresult=e=>{let s='';for(const q of e.results){const v=q[0].transcript.trim();s=v.toLowerCase().startsWith(s.toLowerCase())?v:s+' '+v}heard=s.trim();ms(heard);after(2500,stop)};
+    x.onerror=e=>{err=e.error;after(500,settle)};x.onend=settle;
+    after(3500,()=>{err='timeout';settle()});try{x.start()}catch(e){err='start';settle()}};
+  start()}
 const norm=w=>w.toLowerCase().replace(/’/g,"'");
 const LONG={"i'm":'i am',"you're":'you are',"we're":'we are',"they're":'they are',"it's":'it is',"that's":'that is',"he's":'he is',"she's":'she is',"what's":'what is',"there's":'there is',"don't":'do not',"doesn't":'does not',"didn't":'did not',"can't":'can not',"cannot":'can not',"won't":'will not',"isn't":'is not',"wasn't":'was not',"i've":'i have',"we've":'we have',"i'll":'i will',"i'd":'i would',"gonna":'going to',"wanna":'want to'};
 const flat=t=>words(t).flatMap((w,i)=>(LONG[norm(w)]||norm(w)).split(' ').map(x=>[x,i]));
@@ -235,10 +252,9 @@ function say(q,r){const again=q.again,ask=again?hide(r.en,r.k.slice(0,again),()=
       if(g<1&&(again||0)<(q.v?1:3))Q.splice(Math.min(at+2,Q.length),0,{...q,t:'s',again:(again||0)+1});if(g<1&&!again)repeat(r,gs[0],op);else next()})};
   recURL=null;$('#sh').onclick=()=>show();$('#qt').onclick=()=>{S.quiet=!S.quiet;save();stopRec();say(q,r)};
   const ms=t=>{if($('#ms'))$('#ms').textContent=t};
-  if($('#sp'))$('#sp').onclick=()=>{if(sr){sr.stop();return}pause();sr=new SR();sr.lang='en-US';sr.interimResults=true;let heard='',err='';sr.onresult=e=>{heard=[...e.results].map(x=>x[0].transcript).join(' ');ms(heard)};sr.onerror=e=>{err=e.error};
-     sr.onend=()=>{sr=null;if(heard)show({...match(r.en,heard),heard});else{if($('#sp'))$('#sp').textContent='說給它聽，自動對答案';ms(err==='no-speech'?'沒聽到聲音，再試一次。':'這台裝置現在不能辨識語音，改用錄音或看答案。')}};
-     try{sr.start();$('#sp').textContent='說完了';ms('請說…')}catch(e){sr=null;ms('這台裝置現在不能辨識語音，改用錄音或看答案。')}};
-  if($('#rc'))$('#rc').onclick=async()=>{if(rec){rec.stop();return}pause();let st;try{st=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){return ms('沒有麥克風權限。可以直接看答案，或到設定允許麥克風。')}
+  if($('#sp'))$('#sp').onclick=()=>{const b=$('#sp');if(b.busy){b.stopped=true;b.finish?.();return}pause();b.busy=true;b.stopped=false;b.textContent='說完了';ms('準備麥克風…');
+     listen(b,ms,h=>show({...match(r.en,h),heard:h}),c=>{b.busy=false;b.textContent='說給它聽，自動對答案';ms(c==='no-speech'?'沒聽到聲音，靠近一點再試一次。':c==='not-allowed'?'沒有麥克風或語音辨識的權限。到 iPhone 設定允許後再試。':`這次沒接上（${c}）。再按一次，或改用錄音。`)})};
+  if($('#rc'))$('#rc').onclick=async()=>{if(rec){rec.stop();return}stopRec();pause();await freed;let st;try{st=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){return ms(e.name==='NotAllowedError'?'沒有麥克風權限。可以直接看答案，或到設定允許麥克風。':'麥克風還在忙，過一秒再按一次。')}
      if(Q[at]!==q||!$('#rc'))return st.getTracks().forEach(t=>t.stop());const ch=[],R=rec=new MediaRecorder(st);R.ondataavailable=e=>ch.push(e.data);R.onstop=()=>{st.getTracks().forEach(t=>t.stop());if(rec!==R)return;rec=null;recURL=URL.createObjectURL(new Blob(ch,{type:R.mimeType}));show()};R.start();$('#rc').textContent='停止並比對';ms('錄音中…')}}
 function repeat(r,g,op){pause();$('#c').innerHTML=`<div class="kind s">跟著說一次</div><p class="big">${op?`<mark>${esc(head(r.en))}</mark>`+esc(r.en.slice(head(r.en).length)):hide(r.en,r.k.slice(0,2),m=>`<mark>${m}</mark>`)}</p><p class="mut">${esc(r.zh)}</p>${op?'<p class="why o">先把開頭唸順。開頭說得出來，後面就容易接下去。</p>':g?`<p class="why o"><b>${esc(G[g].name)}</b><br>${esc(G[g].tip)}</p>`:''}<button class="w" id="re">再聽一次</button><div style="height:8px"></div><button class="pri s w" id="nx">說好了</button><p class="mut" style="margin-top:12px">等一下會挖掉幾個字，再考你同一句${op?'，也會用同樣的開頭換一句':g?'，也會用同一個文法換一句':''}。</p>`;$('#re').onclick=()=>sound(r);sound(r);$('#nx').onclick=next}
 function finish(){pause();if(!review){S.last=cur.vid;S.heard[cur.id]=1;S.done[cur.id]=(S.done[cur.id]||0)+1}save();const nx=!review&&L.get(cur.vid+'.'+(cur.n+1)),[lo,ln]=tally.l,[so,sn]=tally.s;
