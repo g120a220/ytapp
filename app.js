@@ -1,5 +1,5 @@
 'use strict';
-const VERSION=4;
+const VERSION=5;
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const DAY=864e5,STEPS=[1,3,7,14,30,60],DUE_MAX=8,NEED=12,CEFR=['A1','A2','B1','B2','C1','C2'];
@@ -8,7 +8,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mmss=s=>Math.floor(s/60)+':'+Stri
 const WORD=/[A-Za-z]+(?:['’][A-Za-z]+)*/g,words=t=>t.match(WORD)||[];
 
 /* ── 存檔：紀錄放 localStorage，字幕放 IndexedDB ── */
-let S={l:3.6,s:2.8,nl:0,ns:0,done:{},srs:{},bad:{},sec:{},gr:{},quiet:false,spd:1,txt:0};
+let S={l:3.6,s:2.8,nl:0,ns:0,done:{},srs:{},bad:{},sec:{},gr:{},bk:0,quiet:false,spd:1,txt:0};
 try{S={...S,...JSON.parse(localStorage.ytapp||'{}')}}catch(e){}
 const save=()=>{try{localStorage.ytapp=JSON.stringify(S)}catch(e){toast('手機空間不足，這次紀錄沒存到')}};
 /* 只留給母語者看的影片，英文教學類不顯示 */
@@ -46,8 +46,9 @@ async function translate(){if(busy)return;const say=m=>{busy=m;if(view!=='lvl')r
 let newer=0;
 async function check(tell){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;newer=(await r.json()).v;if(newer>VERSION){if($('#les').hidden)render()}else if(tell)toast('已經是最新版')}catch(e){if(tell)toast('現在連不到網站，請確認網路後再試')}}
 async function update(){toast('更新中…');save();try{await Promise.all(['./','index.html','app.js?v='+newer,'grammar.js?v='+newer].map(async u=>{const r=await fetch(u,{cache:'reload'});if(!r.ok)throw 0}));location.replace('./?u='+newer)}catch(e){toast('更新沒有完成，請確認網路後再按一次')}}
+const bkBox=()=>{if(PC||S.nl+S.ns<20)return '';const n=today()-S.bk;return n<7?'':`<button class="due" data-a="backup"><span>${S.bk?n+' 天沒備份了':'還沒有備份過紀錄'}</span><span>備份</span></button>`};
 const upBox=()=>newer>VERSION?'<button class="due" data-a="update"><span>有新版本</span><span>更新</span></button>':'';
-let tt;function toast(m){let e=$('.toast');if(!e){e=document.createElement('div');e.className='toast';e.setAttribute('role','status');document.body.append(e)}e.textContent=m;clearTimeout(tt);tt=setTimeout(()=>e.remove(),3500)}
+let tt;function toast(m,un){let e=$('.toast');if(!e){e=document.createElement('div');e.className='toast';e.setAttribute('role','status');document.body.append(e)}e.innerHTML=`<span>${esc(m)}</span>${un?'<button data-a="undo">復原</button>':''}`;clearTimeout(tt);tt=setTimeout(()=>e.remove(),un?6000:3500)}
 
 /* ── 程度：答對答錯會推動分數，題目越難、推得越多 ── */
 const cefr=x=>{const i=clamp(Math.floor(x),1,6);return CEFR[i-1]+(x-i>=.5&&i<6?'+':'')};
@@ -73,7 +74,7 @@ const setup=()=>`<h1>先放一批影片進來</h1><p>影片和字幕由家裡的
 const filebtn=t=>`<label class="file pri"><input type="file" accept=".json,application/json" data-a="file"><span>${t}</span></label>`;
 function render(){$$('nav button').forEach(b=>b.dataset.v===view?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));for(const v of['home','lib','lvl'])$('#'+v).hidden=v!==view||!$('#les').hidden;({home,lib,lvl})[view]()}
 function home(){const x=best(),d=due();if(!L.size)return $('#home').innerHTML=upBox()+setup();
-  $('#home').innerHTML=`<h1>${known('l')&&known('s')?(S.l-S.s>.4?'你聽得懂的，比說得出的多':'聽和說已經很接近'):'先練一輪，看看你在哪裡'}</h1>${upBox()}${ruler()}${trBox()}
+  $('#home').innerHTML=`<h1>${known('l')&&known('s')?(S.l-S.s>.4?'你聽得懂的，比說得出的多':'聽和說已經很接近'):'先練一輪，看看你在哪裡'}</h1>${upBox()}${bkBox()}${ruler()}${trBox()}
   ${d.length?`<button class="due" data-a="review"><span>有 ${d.length} 句該複習了</span><span>開始</span></button>`:''}
   ${x?`<div class="next"><img src="${thumb(x.vid)}" alt=""><div><h3>${esc(x.title)}</h3>${x.sub?`<p>${esc(x.sub)}</p>`:''}<p class="mut">${esc(x.topic)}・${mmss(x.sec)}・${cefr(x.lv)}・每分鐘 ${x.wpm} 字</p><p class="why">${why(x)}</p><button class="pri w" data-open="${x.id}">看這支</button><div class="row" style="margin-top:8px"><button data-bad="hard">太難</button><button data-bad="easy">太簡單</button><button data-bad="bore">沒興趣</button></div></div></div>`
   :`<p>這批影片都看完了。回家點一次 1-find-videos，程度填 <b>${S.l.toFixed(1)}</b>，就會找適合現在的你的新影片。</p>${filebtn('加入新影片')}`}`;
@@ -88,12 +89,13 @@ function lvl(){const t=today(),d=[...Array(7)].map((_,i)=>[(t-6+i),(S.sec[t-6+i]
   <h2>最近七天，${Math.round(sum)} 分鐘</h2><div class="bars">${d.map(([n,m])=>`<div><i style="height:${Math.round(m/mx*84)}px"></i>${wd[((n%7)+7)%7]}</div>`).join('')}</div>
   ${weaks()}<h2>設定</h2><button class="w" data-a="quiet" aria-pressed="${S.quiet}">${S.quiet?'安靜模式：開（在心裡說，不用麥克風）':'安靜模式：關（可以出聲和錄音）'}</button>
   <h2>找新影片時填這個數字</h2><p><b style="font-size:26px">${S.l.toFixed(1)}</b></p><h2>更新</h2>${upBox()}<div class="row"><span>目前是第 ${VERSION} 版</span><button class="fix" data-a="check">檢查更新</button></div><h2>備份</h2><p class="mut">紀錄只存在這台裝置。換手機或清除瀏覽資料前先備份。</p><div class="row"><button data-a="backup">下載備份</button><label class="file"><input type="file" accept=".json,application/json" data-a="file"><span>還原備份</span></label></div>`}
-const dl=(name,o)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)};
+let undo;const dl=(name,o)=>{const f=new File([JSON.stringify(o)],name,{type:'application/json'});if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]}))return void navigator.share({files:[f]}).catch(()=>{});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.v){view=d.v;render();scrollTo(0,0)}else if(d.open)openL(d.open,'watch');else if('t' in d){topic=d.t;render()}
-  else if(d.bad){const x=L.get($('#home').dataset.x);S.bad[x.vid]=d.bad;if(d.bad==='hard')S.l=clamp(S.l-.15,1,6);if(d.bad==='easy')S.l=clamp(S.l+.15,1,6);save();render()}
+  else if(d.bad){const x=L.get($('#home').dataset.x),l0=S.l;undo=()=>{delete S.bad[x.vid];S.l=l0;save();render()};S.bad[x.vid]=d.bad;if(d.bad==='hard')S.l=clamp(S.l-.15,1,6);if(d.bad==='easy')S.l=clamp(S.l+.15,1,6);save();render();toast('不再推薦這支影片',true)}
   else if(d.a==='review')startReview();else if(d.a==='tr')translate();else if(d.a==='update')update();else if(d.a==='check')newer>VERSION?update():check(true);else if(d.a==='lessons')dl('lessons.json',{kind:'lessons',lessons:[...R.values()]});else if(d.a==='quiet'){S.quiet=!S.quiet;save();render()}
-  else if(d.a==='backup')dl('影片開口備份.json',{kind:'backup',S})});
+  else if(d.a==='backup'){S.bk=today();save();dl('影片開口備份.json',{kind:'backup',S});render()}
+  else if(d.a==='undo'){undo&&undo();undo=null;$('.toast')?.remove()}});
 document.addEventListener('change',async e=>{if(e.target.dataset.a==='file'&&e.target.files[0]){await take(await e.target.files[0].text());e.target.value=''}});
 
 /* ── YouTube 播放器 ── */
@@ -113,7 +115,7 @@ let lastT=0;setInterval(()=>{const now=Date.now(),dt=(now-lastT)/1e3;lastT=now;i
   if(!playing()||!cur||vid!==cur.vid)return;const t=P.getCurrentTime();if(mode==='watch')caption(t);
   if(mode!=='watch'){if(stopAt!==null&&t>=stopAt+.2)pause();return}
   if(loop===3&&rng&&rng[1]!==null&&t>=cur.lines[rng[1]].e+.15)return void P.seekTo(Math.max(0,cur.lines[rng[0]].s-.15),true);
-  const L0=cur.lines[0],LZ=cur.lines.at(-1);if(t>=LZ.e+.4){if(loop===2)return void P.seekTo(Math.max(0,L0.s-.15),true);if(t<LZ.e+3){pause();line=-1;over=true;hint('這段看完了。按播放再聽一次，或去「練習」。');return}}
+  const L0=cur.lines[0],LZ=cur.lines.at(-1);if(t>=LZ.e+.4){if(loop===2)return void P.seekTo(Math.max(0,L0.s-.15),true);if(t<LZ.e+3){pause();line=-1;over=true;$('#hint').hidden=false;$('#hint').innerHTML='<span>這段看完了</span><button data-m="prac">練習這段</button>';return}}
   if(loop===1&&line>=0&&t>=cur.lines[line].e+.15){P.seekTo(Math.max(0,cur.lines[line].s-.15),true);return}
   let i=-1;for(let j=0;j<cur.lines.length&&cur.lines[j].s<=t+.15;j++)i=j;if(loop!==1&&i!==line&&i>=0)mark(i)},100);
 setInterval(()=>{if(!$('#les').hidden)save()},15e3);addEventListener('pagehide',save);
@@ -123,7 +125,7 @@ function openL(id,m){cur=L.get(id);line=-1;mode='';loop=0;rng=null;over=false;di
   const star=i=>S.srs[key(id,i)]?'true':'false';
   $('#subs').innerHTML=cur.lines.map((r,i)=>`<div class="ln" data-i="${i}"><button class="t"><span class="en">${esc(r.en)}</span><span class="z">${esc(r.zh)}</span></button><button class="st" aria-label="收藏到複習" aria-pressed="${star(i)}"><svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg></button></div>`).join('');$('#subs').scrollTop=0;
   setMode(m);yt().then(()=>{if(cur&&cur.id===id&&m==='watch'){vid=cur.vid;P.cueVideoById({videoId:vid,startSeconds:Math.max(0,cur.lines[0].s-.15)})}}).catch(()=>{})}
-function setMode(m){if(m===mode)return;pause();mode=m;stopRec();$('#prac').innerHTML='';$$('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.m===m));$('#watch').hidden=m!=='watch';$('#prac').hidden=m!=='prac';$('#gram').hidden=m!=='gram';if(m==='gram')gram();if(m==='prac'&&!$('#tabs').hidden)startLesson()}
+function setMode(m){if(m===mode)return;document.body.classList.toggle('pr',m!=='watch');$('#menu').hidden=true;pause();mode=m;stopRec();$('#prac').innerHTML='';$$('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.m===m));$('#watch').hidden=m!=='watch';$('#prac').hidden=m!=='prac';$('#gram').hidden=m!=='gram';if(m==='gram')gram();if(m==='prac'&&!$('#tabs').hidden)startLesson()}
 function gram(){const by={};cur.lines.forEach((r,i)=>grammarOf(r.en).forEach(g=>(by[g]||=[]).push(i)));const ks=Object.keys(by).sort((a,b)=>weak(b)-weak(a)||by[a].length-by[b].length);
   $('#gram').innerHTML=ks.length?ks.map((g,n)=>`<details ${n?'':'open'}><summary><span>${esc(G[g].name)}</span><span class="mut">${weak(g)>0?'你常卡・':''}${by[g].length} 句</span></summary><p>${esc(G[g].tip)}</p>${by[g].slice(0,5).map(i=>`<button class="gl" data-i="${i}">${esc(cur.lines[i].en)}<span class="mut">${esc(cur.lines[i].zh)}</span></button>`).join('')}<button class="pri s w" data-g="${g}">用這個文法說兩句</button></details>`).join(''):'<p class="mut">這支影片沒有抓到常用句型，直接去練習就好。</p>'}
 const weak=g=>{const x=S.gr[g];return x&&x[0]+x[1]>=1?x[1]-x[0]*.7:0};
@@ -131,6 +133,7 @@ $('#gram').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.data
 const variant=(id,g,[zh,en])=>({t:'s',id,g,v:{zh,en,k:words(en).map((w,i)=>[w.length,i]).sort((a,b)=>b[0]-a[0]).slice(0,3).map(x=>x[1])}});
 function mark(i){line=i;$$('.ln.on').forEach(x=>x.classList.remove('on'));const e=$(`.ln[data-i="${i}"]`);if(!e)return;e.classList.add('on');const b=$('#subs');b.scrollTo({top:e.offsetTop-b.offsetTop-b.clientHeight/3,behavior:'smooth'})}
 function go(i){i=clamp(i,0,cur.lines.length-1);over=false;hint('');mark(i);clip(cur.vid,cur.lines[i].s,null)}
+$('#hint').onclick=e=>{if(e.target.dataset.m){hint('');setMode('prac')}};
 $('#tabs').onclick=e=>{const m=e.target.dataset.m;if(m)setMode(m)};
 $('#subs').onclick=e=>{const l=e.target.closest('.ln');if(!l)return;const i=+l.dataset.i,b=e.target.closest('.st');if(b){const k=key(cur.id,i);if(S.srs[k])delete S.srs[k];else S.srs[k]={n:0,d:today()+1};save();b.setAttribute('aria-pressed',!!S.srs[k])}
   else if(loop===3&&rng[1]===null){if(rng[0]===null){rng[0]=i;paint();hint('再點最後一句。只要一句就再點它一次。')}else{rng=[Math.min(rng[0],i),Math.max(rng[0],i)];paint();go(rng[0])}}else go(i)};
@@ -142,34 +145,47 @@ function capAt(t){let r;for(const x of cur.lines){if(x.s>t+.3)break;r=x}if(!r||t
 let capNow='';function caption(t){if(!document.body.classList.contains('dim'))return;const c=capAt(t),h=c?`${S.txt&2?'':`<b>${esc(c[0])}</b>`}${S.txt&1?'':`<span>${esc(c[1])}</span>`}`:'';if(h!==capNow){capNow=h;$('#cap').innerHTML=h}}
 /* 聽模式：全黑畫面、螢幕不自動關，重複播放目前的循環範圍 */
 let lock;async function awake(){try{lock=await navigator.wakeLock?.request('screen')}catch(e){}}
-function dim(on){document.body.classList.toggle('dim',on);$('#dimb').textContent=on?'離開':'聽模式';capNow='';$('#cap').innerHTML='';if(on)awake();else{lock?.release?.().catch(()=>{});lock=null}}
+function dim(on){$('#menu').hidden=true;document.body.classList.toggle('dim',on);$('#dimb').textContent=on?'離開':'聽模式';capNow='';$('#cap').innerHTML='';if(on)awake();else{lock?.release?.().catch(()=>{});lock=null}}
 $('#dimb').onclick=()=>{const on=!document.body.classList.contains('dim');if(on){setMode('watch');if(!loop||loop===3&&rng[1]===null){loop=2;rng=null;paint();hint('');dock()}}dim(on);if(on&&!playing())$('#d-pp').click();if(line>=0)mark(line)};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.body.classList.contains('dim'))awake()});
 $('#d-prev').onclick=()=>go(line-1);$('#d-next').onclick=()=>go(line+1);
 $('#d-pp').onclick=()=>playing()?pause():!over&&line>=0&&P&&vid===cur.vid&&P.playVideo?(P.playVideo(),P.setPlaybackRate(S.spd)):go(0);
-$('#d-loop').onclick=()=>{loop=(loop+1)%4;rng=loop===3?[null,null]:null;dock();paint();hint(loop===3?'點你要的第一句，再點最後一句。':'');if((loop===1||loop===2)&&line<0)go(0)};
-$('#d-spd').onclick=()=>{const a=[.75,1,1.25,1.5];S.spd=a[(a.indexOf(S.spd)+1)%4];save();dock();if(P&&P.setPlaybackRate)P.setPlaybackRate(S.spd)};
-$('#d-txt').onclick=()=>{S.txt=(S.txt+1)%4;save();dock()};
+/* 選單：點一下列出選項，不用一直切 */
+function menu(b,names,now,pick){const m=$('#menu');if(!m.hidden&&m.dataset.b===b.id){m.hidden=true;return}m.dataset.b=b.id;m.hidden=false;m.innerHTML=names.map((n,i)=>`<button aria-pressed="${i===now}">${n}</button>`).join('');[...m.children].forEach((x,i)=>x.onclick=()=>{m.hidden=true;pick(i)})}
+$('#d-loop').onclick=()=>menu($('#d-loop'),['不循環','這一句','整段','自選幾句'],loop,setLoop);
+function setLoop(n){if(n===3)dim(false);loop=n;rng=loop===3?[null,null]:null;dock();paint();hint(loop===3?'點你要的第一句，再點最後一句。':'');if((loop===1||loop===2)&&line<0)go(0)}
+const SPD=[.75,1,1.25,1.5];$('#d-spd').onclick=()=>menu($('#d-spd'),SPD.map(x=>x+'x'),SPD.indexOf(S.spd),i=>{S.spd=SPD[i];save();dock();if(P&&P.setPlaybackRate)P.setPlaybackRate(S.spd)});
+$('#d-txt').onclick=()=>menu($('#d-txt'),['中英','只看英文','只看中文','都不看'],S.txt,i=>{S.txt=i;save();dock();capNow=''});
 function dock(){$('#d-loop').innerHTML=['不','單句','整段','自選'][loop]+'<br>循環';$('#d-loop').setAttribute('aria-pressed',!!loop);$('#d-spd').innerHTML=S.spd+'x<br>速度';$('#d-txt').innerHTML=['中英','英文','中文','不看'][S.txt]+'<br>字幕';$('#subs').className=['','nz','ne','ne nz'][S.txt];$('#d-pp').innerHTML=playing()?ICON.pause:ICON.play}
 $('#back').onclick=()=>{dim(false);pause();stopRec();clearTimeout(hintT);$('#les').hidden=true;document.body.classList.remove('les');cur=null;mode='';save();render()};
 
 /* ── 練習：先聽懂，再說出來 ── */
 let Q=[],at=0,total=0,tally,review=false;
+const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const usable=r=>{const n=words(r.en).length;return n>=4&&n<=16&&r.k.length};
-function pickLines(x){const u=x.lines.map((r,i)=>({r,i})).filter(o=>usable(o.r)),c=u.filter(o=>o.r.zh),pool=c.length>=5?c:u;
+/* 好題目：完整的一句、夠長聽得到、語速合理 */
+const whole=r=>/^["“'‘]?[A-Z0-9]/.test(r.en)&&/[.!?]["”]?$/.test(r.en)&&r.e-r.s>=1.2&&words(r.en).length/(r.e-r.s)<=4.5;
+function pickLines(x){const a=x.lines.map((r,i)=>({r,i})).filter(o=>usable(o.r)),w=a.filter(o=>whole(o.r)),u=w.length>=5?w:a,c=u.filter(o=>o.r.zh),pool=c.length>=5?c:u;
   const fresh=pool.filter(o=>!S.srs[key(x.id,o.i)]),p=fresh.length>=5?fresh:pool;
   if(!known('l')||!known('s')){const s=[...p].sort((a,b)=>a.r.bl-b.r.bl);return [...new Set([.1,.3,.5,.7,.9].map(q=>s[Math.floor(q*(s.length-1))]))].sort((a,b)=>a.i-b.i)}
   const fit=o=>Math.abs(o.r.bs-S.s-.3)-(grammarOf(o.r.en).some(g=>weak(g)>0)?.6:0);
   return p.sort((a,b)=>fit(a)-fit(b)).slice(0,5).sort((a,b)=>a.i-b.i)}
 function startLesson(){review=false;const o=pickLines(cur);Q=o.map(({i})=>({t:'l',id:cur.id,i}));o.forEach(({i},n)=>Q.splice(Math.min(2*n+2,Q.length),0,{t:'s',id:cur.id,i}));begin()}
-function startReview(){const d=due();if(!d.length)return;openL(d[0][0],'watch');$('#tabs').hidden=true;$('#ttl').textContent='複習';mode='prac';$('#watch').hidden=true;$('#prac').hidden=false;review=true;Q=d.map(([id,i])=>({t:'s',id,i}));begin()}
+function startReview(){const d=due();if(!d.length)return;openL(d[0][0],'watch');$('#tabs').hidden=true;$('#ttl').textContent='複習';mode='prac';document.body.classList.add('pr');$('#watch').hidden=true;$('#prac').hidden=false;review=true;Q=d.map(([id,i])=>({t:'s',id,i}));begin()}
 function begin(){at=0;total=Q.length;tally={l:[0,0],s:[0,0]};card()}
 function card(){stopRec();const q=Q[at],el=$('#prac');el.scrollTop=0;if(!q)return finish();cur=L.get(q.id);const r=q.v||cur.lines[q.i];
   const bar=`<div class="pg" role="progressbar" aria-valuemin="0" aria-valuemax="${Q.length}" aria-valuenow="${at}"><i style="width:${at/Q.length*100}%"></i></div>`;
   el.innerHTML=bar+'<div id="c"></div>';q.t==='l'?hear(q,r):say(q,r)}
 const next=()=>{pause();at++;card()};
 function hide(text,k,fill){let n=-1;return esc(text).replace(/&(?:amp|lt|gt|quot);|[A-Za-z]+(?:['’][A-Za-z]+)*/g,m=>{if(m[0]==='&')return m;n++;return k.includes(n)?fill(m):m})}
-function hear(q,r){const ws=words(r.en),k=r.k[Math.floor(Math.random()*Math.min(2,r.k.length))],ans=ws[k].toLowerCase(),bag=new Set();
+/* 聽力：先聽不看字，選中文意思；看了英文只算一半 */
+function hear(q,r){const zs=[...new Set(cur.lines.filter(o=>o!==r&&o.zh&&o.zh!==r.zh&&words(o.en).length>=3).map(o=>o.zh))];if(!r.zh||zs.length<3)return cloze(q,r);
+  const op=mix([...mix(zs.sort((a,b)=>Math.abs(a.length-r.zh.length)-Math.abs(b.length-r.zh.length)).slice(0,6)).slice(0,3),r.zh]);let tries=0,peek=false;
+  $('#c').innerHTML=`<div class="kind">聽</div><p class="big" id="en">這句是什麼意思？</p><div class="row"><button id="re">再聽一次</button><button id="pk">看英文</button></div><div class="opts one">${op.map(z=>`<button>${esc(z)}</button>`).join('')}</div><div id="fb"></div>`;
+  $('#re').onclick=()=>{tries++;clip(cur.vid,r.s,r.e)};$('#pk').onclick=()=>{peek=true;$('#en').textContent=r.en;$('#pk').disabled=true};clip(cur.vid,r.s,r.e);
+  $$('.opts button').forEach((b,i)=>b.onclick=()=>{const ok=op[i]===r.zh;$$('.opts button').forEach((o,j)=>{o.disabled=true;if(op[j]===r.zh)o.classList.add('ok');else if(o!==b)o.hidden=true});if(!ok)b.classList.add('no');$('#pk').disabled=true;
+    score('l',r.bl,ok?(peek?.5:tries>2?.7:1):0);tally.l[ok?0:1]++;$('#en').textContent=r.en;$('#fb').innerHTML='<button class="pri w" id="nx">下一題</button>';$('#nx').onclick=next})}
+function cloze(q,r){const ws=words(r.en),k=r.k[Math.floor(Math.random()*Math.min(2,r.k.length))],ans=ws[k].toLowerCase(),bag=new Set();
   cur.lines.forEach(o=>o.k.forEach(j=>{const w=(words(o.en)[j]||'').toLowerCase();if(w&&w!==ans)bag.add(w)}));
   const op=[...bag].sort((a,b)=>Math.abs(a.length-ans.length)-Math.abs(b.length-ans.length)||Math.random()-.5).slice(0,8).sort(()=>Math.random()-.5).slice(0,3).concat(ans).sort(()=>Math.random()-.5);let tries=0;
   $('#c').innerHTML=`<div class="kind">聽</div><p class="big">${hide(r.en,[k],()=>'<s aria-label="空格"></s>')}</p><div class="opts">${op.map(w=>`<button>${esc(w)}</button>`).join('')}</div><button class="w" id="re">再聽一次</button><div id="fb"></div>`;
@@ -189,16 +205,16 @@ function match(want,got){const a=flat(want),b=flat(got).map(x=>x[0]),m=[...Array
 function say(q,r){const again=q.again,ask=again?hide(r.en,r.k.slice(0,again),()=>'<s aria-label="空格"></s>'):esc(r.zh);
   $('#c').innerHTML=`<div class="kind s">${again?'換個方式，再說一次整句':q.v?'同一個文法，換一句':r.zh?'用英文說出來':'聽完，不看字說一遍'}</div><p class="big">${ask||'・・・'}</p>${again?`<p class="mut">${esc(r.zh)}</p>`:''}${q.v?`<p class="mut">${esc(G[q.g].name)}</p>`:''}
    ${S.quiet?'<p class="mut">安靜模式：在心裡把整句說完，再看答案。</p>':`${SR?'<button class="pri s w" id="sp">說給它聽，自動對答案</button><div style="height:8px"></div>':''}${navigator.mediaDevices&&window.MediaRecorder?`<button class="w ${SR?'':'pri s'}" id="rc">錄下來自己比對</button><div style="height:8px"></div>`:''}`}
-   <button class="w" id="sh">看答案</button><p id="ms" class="mut" role="status" style="margin-top:10px"></p>`;
+   <button class="w" id="sh">看答案</button><button class="bare mut" id="qt">${S.quiet?"改成可以出聲":"不方便出聲？開安靜模式"}</button><p id="ms" class="mut" role="status" style="margin-top:10px"></p>`;
   if(!r.zh&&!again)sound(r);else pause();
-  const show=(m)=>{stopRec();$('#c').innerHTML=`<div class="kind s">答案</div><p class="big">${hide(r.en,m?m.miss:[],w=>`<span class="miss">${w}</span>`)}</p><p class="mut">${esc(r.zh)}</p>${m?`<p>它聽到：${esc(m.heard)||'（沒聽清楚）'}</p><p class="mut">${m.miss.length?'紅字是沒對上的字，也可能只是辨識聽錯。':'整句都對上了。'}</p>`:''}<div class="row"><button id="re">聽原音</button>${recURL?'<button id="me">聽我的</button>':''}</div>
+  const show=(m)=>{stopRec();$('#c').innerHTML=`<div class="kind s">答案</div><p class="big">${hide(r.en,m?m.miss:[],w=>`<span class="miss">${w}</span>`)}</p><p class="mut">${esc(r.zh)}</p>${m?`<p>它聽到：${esc(m.heard)||'（沒聽清楚）'}</p><p class="mut">${m.miss.length?'紅字是和原句不同的字。意思對、只是用字不同，就選「說得出來」。':'整句都對上了。'}</p>`:''}<div class="row"><button id="re">聽原音</button>${recURL?'<button id="me">聽我的</button>':''}</div>
      <div class="rate"><button data-g="0">說不出來</button><button data-g=".5">卡卡的</button><button data-g="1">說得出來</button></div>`;
     if(m){const g=m.p>=.85?'1':m.p>=.5?'.5':'0';$(`.rate [data-g="${g}"]`).classList.add('sg')}
     $('#re').onclick=()=>sound(r);if(recURL)$('#me').onclick=()=>{pause();new Audio(recURL).play()};sound(r);
     $$('.rate button').forEach(b=>b.onclick=()=>{const g=+b.dataset.g;const gs=q.v?[q.g]:grammarOf(r.en);if(!again){gs.forEach(x=>{const o=S.gr[x]||=[0,0];o[g===1?0:1]++});tally.s[g===1?0:1]++;if(q.v)save();else{score('s',r.bs,g,S.quiet?.5:1);plan(q.id,q.i,g)}
         if(g<1&&!q.v&&gs[0])Q.splice(Math.min(at+2,Q.length),0,variant(q.id,gs[0],G[gs[0]].ex[Math.floor(Math.random()*2)]))}
       if(g<1&&(again||0)<3)Q.splice(Math.min(at+2,Q.length),0,{...q,t:'s',again:(again||0)+1});if(g<1&&!again)repeat(r,gs[0]);else next()})};
-  recURL=null;$('#sh').onclick=()=>show();
+  recURL=null;$('#sh').onclick=()=>show();$('#qt').onclick=()=>{S.quiet=!S.quiet;save();stopRec();say(q,r)};
   const ms=t=>{if($('#ms'))$('#ms').textContent=t};
   if($('#sp'))$('#sp').onclick=()=>{if(sr){sr.stop();return}pause();sr=new SR();sr.lang='en-US';sr.interimResults=true;let heard='',err='';sr.onresult=e=>{heard=[...e.results].map(x=>x[0].transcript).join(' ');ms(heard)};sr.onerror=e=>{err=e.error};
      sr.onend=()=>{sr=null;if(heard)show({...match(r.en,heard),heard});else{if($('#sp'))$('#sp').textContent='說給它聽，自動對答案';ms(err==='no-speech'?'沒聽到聲音，再試一次。':'這台裝置現在不能辨識語音，改用錄音或看答案。')}};
@@ -206,9 +222,9 @@ function say(q,r){const again=q.again,ask=again?hide(r.en,r.k.slice(0,again),()=
   if($('#rc'))$('#rc').onclick=async()=>{if(rec){rec.stop();return}pause();let st;try{st=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){return ms('沒有麥克風權限。可以直接看答案，或到設定允許麥克風。')}
      if(Q[at]!==q||!$('#rc'))return st.getTracks().forEach(t=>t.stop());const ch=[],R=rec=new MediaRecorder(st);R.ondataavailable=e=>ch.push(e.data);R.onstop=()=>{st.getTracks().forEach(t=>t.stop());if(rec!==R)return;rec=null;recURL=URL.createObjectURL(new Blob(ch,{type:R.mimeType}));show()};R.start();$('#rc').textContent='停止並比對';ms('錄音中…')}}
 function repeat(r,g){pause();$('#c').innerHTML=`<div class="kind s">跟著說一次</div><p class="big">${hide(r.en,r.k.slice(0,2),m=>`<mark>${m}</mark>`)}</p><p class="mut">${esc(r.zh)}</p>${g?`<p class="why o"><b>${esc(G[g].name)}</b><br>${esc(G[g].tip)}</p>`:''}<button class="w" id="re">再聽一次</button><div style="height:8px"></div><button class="pri s w" id="nx">說好了</button><p class="mut" style="margin-top:12px">等一下會挖掉幾個字，再考你同一句${g?'，也會用同一個文法換一句':''}。</p>`;$('#re').onclick=()=>sound(r);sound(r);$('#nx').onclick=next}
-function finish(){pause();if(!review){S.last=cur.vid;S.done[cur.id]=(S.done[cur.id]||0)+1}save();const [lo,ln]=tally.l,[so,sn]=tally.s;
-  $('#prac').innerHTML=`<h1>${review?(review==='gram'?'這個文法練完了':'複習完成'):'這輪練完了'}</h1>${ruler()}${review?'':`<p>聽：${lo+ln} 題對 ${lo} 題</p>`}<p>說：${so+sn} 句說得出 ${so} 句</p><p class="mut">${sn?review==='gram'?'這個文法之後會優先出現。':`卡住的 ${sn} 句明天會再出現。`:'這幾句過幾天再考你一次。'}</p><button class="pri w" id="fin">回到今天</button>${review?'':'<div style="height:8px"></div><button class="w" id="more">同一支再練五句</button>'}`;
-  $('#fin').onclick=()=>{view='home';$('#back').click()};if($('#more'))$('#more').onclick=startLesson}
+function finish(){pause();if(!review){S.last=cur.vid;S.done[cur.id]=(S.done[cur.id]||0)+1}save();const nx=!review&&L.get(cur.vid+'.'+(cur.n+1)),[lo,ln]=tally.l,[so,sn]=tally.s;
+  $('#prac').innerHTML=`<h1>${review?(review==='gram'?'這個文法練完了':'複習完成'):'這輪練完了'}</h1>${ruler()}${review?'':`<p>聽：${lo+ln} 題對 ${lo} 題</p>`}<p>說：${so+sn} 句說得出 ${so} 句</p><p class="mut">${sn?review==='gram'?'這個文法之後會優先出現。':`卡住的 ${sn} 句明天會再出現。`:'這幾句過幾天再考你一次。'}</p>${nx?`<button class="pri w" id="nxp">看下一段</button><div style="height:8px"></div>`:''}<button class="w ${nx?'':'pri'}" id="fin">回到今天</button>${review?'':'<div style="height:8px"></div><button class="w" id="more">同一支再練五句</button>'}`;
+  if(nx)$('#nxp').onclick=()=>openL(nx.id,'watch');$('#fin').onclick=()=>{view='home';$('#back').click()};if($('#more'))$('#more').onclick=startLesson}
 
 /* ── 啟動：在電腦上開會自動讀同資料夾的 lessons.json ── */
 (async()=>{dock();try{await loadAll()}catch(e){toast('這個瀏覽器不能存字幕，請關閉無痕模式')}
