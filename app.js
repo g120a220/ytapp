@@ -1,4 +1,5 @@
 'use strict';
+const VERSION=4;
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const DAY=864e5,STEPS=[1,3,7,14,30,60],DUE_MAX=8,NEED=12,CEFR=['A1','A2','B1','B2','C1','C2'];
@@ -41,6 +42,11 @@ async function translate(){if(busy)return;const say=m=>{busy=m;if(view!=='lvl')r
     for(const [i,x] of ls.entries()){say(`翻譯中，第 ${i+1} 支，共 ${ls.length} 支。翻好的可以先練。`);const y=structuredClone(x);for(const r of y.lines)if(!r.zh)r.zh=(await T.translate(r.en)).trim();y.mt=true;await put([y]);await loadAll()}
     busy='';render();toast('中文都補好了。到「影片」頁最下面下載手機用的檔案。')}
   catch(e){busy='';render();toast('翻譯沒有完成，已翻好的會保留。請更新 Chrome 再按一次。')}}
+/* 更新：比對網站上的 version.json，有新版就重新抓程式；影片和紀錄不受影響 */
+let newer=0;
+async function check(tell){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;newer=(await r.json()).v;if(newer>VERSION){if($('#les').hidden)render()}else if(tell)toast('已經是最新版')}catch(e){if(tell)toast('現在連不到網站，請確認網路後再試')}}
+async function update(){toast('更新中…');save();try{await Promise.all(['./','index.html','app.js?v='+newer,'grammar.js?v='+newer].map(async u=>{const r=await fetch(u,{cache:'reload'});if(!r.ok)throw 0}));location.replace('./?u='+newer)}catch(e){toast('更新沒有完成，請確認網路後再按一次')}}
+const upBox=()=>newer>VERSION?'<button class="due" data-a="update"><span>有新版本</span><span>更新</span></button>':'';
 let tt;function toast(m){let e=$('.toast');if(!e){e=document.createElement('div');e.className='toast';e.setAttribute('role','status');document.body.append(e)}e.textContent=m;clearTimeout(tt);tt=setTimeout(()=>e.remove(),3500)}
 
 /* ── 程度：答對答錯會推動分數，題目越難、推得越多 ── */
@@ -66,8 +72,8 @@ const thumb=id=>`https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
 const setup=()=>`<h1>先放一批影片進來</h1><p>影片和字幕由家裡的電腦準備，放進來之後電腦就可以關。</p><ol><li>在電腦的「Claude工具 → video-english」資料夾，點兩下 <b>1-find-videos</b>。</li><li>把做好的 <b>lessons.json</b> 傳到這台裝置。</li><li>按下面的按鈕選那個檔案。</li></ol>${filebtn('選擇 lessons.json')}`;
 const filebtn=t=>`<label class="file pri"><input type="file" accept=".json,application/json" data-a="file"><span>${t}</span></label>`;
 function render(){$$('nav button').forEach(b=>b.dataset.v===view?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));for(const v of['home','lib','lvl'])$('#'+v).hidden=v!==view||!$('#les').hidden;({home,lib,lvl})[view]()}
-function home(){const x=best(),d=due();if(!L.size)return $('#home').innerHTML=setup();
-  $('#home').innerHTML=`<h1>${known('l')&&known('s')?(S.l-S.s>.4?'你聽得懂的，比說得出的多':'聽和說已經很接近'):'先練一輪，看看你在哪裡'}</h1>${ruler()}${trBox()}
+function home(){const x=best(),d=due();if(!L.size)return $('#home').innerHTML=upBox()+setup();
+  $('#home').innerHTML=`<h1>${known('l')&&known('s')?(S.l-S.s>.4?'你聽得懂的，比說得出的多':'聽和說已經很接近'):'先練一輪，看看你在哪裡'}</h1>${upBox()}${ruler()}${trBox()}
   ${d.length?`<button class="due" data-a="review"><span>有 ${d.length} 句該複習了</span><span>開始</span></button>`:''}
   ${x?`<div class="next"><img src="${thumb(x.vid)}" alt=""><div><h3>${esc(x.title)}</h3>${x.sub?`<p>${esc(x.sub)}</p>`:''}<p class="mut">${esc(x.topic)}・${mmss(x.sec)}・${cefr(x.lv)}・每分鐘 ${x.wpm} 字</p><p class="why">${why(x)}</p><button class="pri w" data-open="${x.id}">看這支</button><div class="row" style="margin-top:8px"><button data-bad="hard">太難</button><button data-bad="easy">太簡單</button><button data-bad="bore">沒興趣</button></div></div></div>`
   :`<p>這批影片都看完了。回家點一次 1-find-videos，程度填 <b>${S.l.toFixed(1)}</b>，就會找適合現在的你的新影片。</p>${filebtn('加入新影片')}`}`;
@@ -81,12 +87,12 @@ function lvl(){const t=today(),d=[...Array(7)].map((_,i)=>[(t-6+i),(S.sec[t-6+i]
   $('#lvl').innerHTML=`<h1>你的程度</h1>${ruler()}<p>${known('l')&&known('s')?`聽力約 ${cefr(S.l)}，口說約 ${cefr(S.s)}。`:`再答 ${Math.max(0,NEED-S.nl)} 題聽力、${Math.max(0,NEED-S.ns)} 題口說，就能估出程度。`}</p><p class="mut">這是依你在這裡的答題估的，不是正式檢定。口說看你能不能把中文意思說成英文，聽不出發音和流暢度。</p>
   <h2>最近七天，${Math.round(sum)} 分鐘</h2><div class="bars">${d.map(([n,m])=>`<div><i style="height:${Math.round(m/mx*84)}px"></i>${wd[((n%7)+7)%7]}</div>`).join('')}</div>
   ${weaks()}<h2>設定</h2><button class="w" data-a="quiet" aria-pressed="${S.quiet}">${S.quiet?'安靜模式：開（在心裡說，不用麥克風）':'安靜模式：關（可以出聲和錄音）'}</button>
-  <h2>找新影片時填這個數字</h2><p><b style="font-size:26px">${S.l.toFixed(1)}</b></p><h2>備份</h2><p class="mut">紀錄只存在這台裝置。換手機或清除瀏覽資料前先備份。</p><div class="row"><button data-a="backup">下載備份</button><label class="file"><input type="file" accept=".json,application/json" data-a="file"><span>還原備份</span></label></div>`}
+  <h2>找新影片時填這個數字</h2><p><b style="font-size:26px">${S.l.toFixed(1)}</b></p><h2>更新</h2>${upBox()}<div class="row"><span>目前是第 ${VERSION} 版</span><button class="fix" data-a="check">檢查更新</button></div><h2>備份</h2><p class="mut">紀錄只存在這台裝置。換手機或清除瀏覽資料前先備份。</p><div class="row"><button data-a="backup">下載備份</button><label class="file"><input type="file" accept=".json,application/json" data-a="file"><span>還原備份</span></label></div>`}
 const dl=(name,o)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.v){view=d.v;render();scrollTo(0,0)}else if(d.open)openL(d.open,'watch');else if('t' in d){topic=d.t;render()}
   else if(d.bad){const x=L.get($('#home').dataset.x);S.bad[x.vid]=d.bad;if(d.bad==='hard')S.l=clamp(S.l-.15,1,6);if(d.bad==='easy')S.l=clamp(S.l+.15,1,6);save();render()}
-  else if(d.a==='review')startReview();else if(d.a==='tr')translate();else if(d.a==='lessons')dl('lessons.json',{kind:'lessons',lessons:[...R.values()]});else if(d.a==='quiet'){S.quiet=!S.quiet;save();render()}
+  else if(d.a==='review')startReview();else if(d.a==='tr')translate();else if(d.a==='update')update();else if(d.a==='check')newer>VERSION?update():check(true);else if(d.a==='lessons')dl('lessons.json',{kind:'lessons',lessons:[...R.values()]});else if(d.a==='quiet'){S.quiet=!S.quiet;save();render()}
   else if(d.a==='backup')dl('影片開口備份.json',{kind:'backup',S})});
 document.addEventListener('change',async e=>{if(e.target.dataset.a==='file'&&e.target.files[0]){await take(await e.target.files[0].text());e.target.value=''}});
 
@@ -207,4 +213,5 @@ function finish(){pause();if(!review){S.last=cur.vid;S.done[cur.id]=(S.done[cur.
 /* ── 啟動：在電腦上開會自動讀同資料夾的 lessons.json ── */
 (async()=>{dock();try{await loadAll()}catch(e){toast('這個瀏覽器不能存字幕，請關閉無痕模式')}
   if(PC)try{const r=await fetch('../lessons.json',{cache:'no-store'});if(r.ok){const ls=(await r.json()).lessons.filter(good);const d=await db,t=d.transaction('l','readwrite');for(const id of R.keys())if(!ls.some(x=>x.id===id))t.objectStore('l').delete(id);await put(ls);await loadAll()}}catch(e){}
-  render()})();
+  render();if(!PC)check()})();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!PC)check()});
