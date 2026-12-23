@@ -33,7 +33,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 details{border-top:1px solid var(--line);padding:4px 0 12px;flex:none}summary{display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:48px;cursor:pointer;font-weight:600;list-style:none}summary::-webkit-details-marker{display:none}summary .mut{font-weight:400;white-space:nowrap}.gl{display:block;width:100%;text-align:left;margin-bottom:8px}.gl span{display:block}.why.o{border-color:var(--say)}
 .vd{padding:0}.vd summary.v{display:grid;font-weight:400}.pt{display:flex;justify-content:space-between;width:100%;margin-bottom:8px}#ttl small{display:block;font-size:13px;font-weight:400;color:var(--mut);overflow:hidden;text-overflow:ellipsis}
 .ln.in{background:var(--says);color:var(--ink)}.ln.in.on{background:var(--hears)}
-body.dim{--bg:#000;--card:#000;--line:#222;--ink:#8d949e;--mut:#6d747e;--hears:#000;--says:#000;--hear:#8d949e;--on:#000;color-scheme:dark}body.dim #tabs,body.dim #back,body.dim .ln:not(.on),body.dim .st,body.dim #d-spd,body.dim #d-txt{display:none}body.dim .dock{grid-template-columns:repeat(4,1fr)}body.dim .ln.on{padding-top:12vh;text-align:center}body.dim .ln .t{text-align:center}
+body.dim{--bg:#000;--card:#000;--line:#222;--ink:#8d949e;--mut:#6d747e;--hears:#000;--says:#000;--hear:#8d949e;--on:#000;color-scheme:dark}body.dim #tabs,body.dim #back,body.dim #subs,body.dim #d-spd,body.dim #d-txt{display:none}body.dim .dock{grid-template-columns:repeat(4,1fr)}#cap{display:none}body.dim #cap{flex:1;display:flex;flex-direction:column;justify-content:center;gap:10px;text-align:center;padding:0 8px}#cap b{font-size:22px;line-height:1.4;text-wrap:balance}#cap span{font-size:16px;color:var(--mut)}
 /* 播放頁 */
 body.les{padding-bottom:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden}body.les nav{display:none}
 #les{flex:1;min-height:0;display:flex;flex-direction:column}#les header{display:flex;align-items:center;gap:4px;margin:0 -8px 6px}#ttl{flex:1;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -56,7 +56,7 @@ body.les{padding-bottom:0;height:100dvh;display:flex;flex-direction:column;overf
  <header><button class="bare" id="back" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div id="ttl"></div><button class="bare" id="dimb">聽模式</button></header>
  <div id="pw"><div id="yt"></div></div><div id="hint" role="status" hidden></div>
  <div class="seg" id="tabs" role="tablist"><button role="tab" data-m="watch">看影片</button><button role="tab" data-m="prac">練習</button><button role="tab" data-m="gram">文法</button></div>
- <div id="watch"><div id="subs"></div><div class="dock">
+ <div id="watch"><div id="subs"></div><div id="cap"></div><div class="dock">
   <button id="d-prev" aria-label="上一句"><svg viewBox="0 0 24 24"><path d="M18 6l-8 6 8 6zM6 6v12"/></svg></button>
   <button id="d-pp" class="pri" aria-label="播放或暫停"></button>
   <button id="d-next" aria-label="下一句"><svg viewBox="0 0 24 24"><path d="M6 6l8 6-8 6zM18 6v12"/></svg></button>
@@ -67,4 +67,4 @@ body.les{padding-bottom:0;height:100dvh;display:flex;flex-direction:column;overf
  <button data-v="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z"/></svg>今天</button>
  <button data-v="lib"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>影片</button>
  <button data-v="lvl"><svg viewBox="0 0 24 24"><path d="M5 20v-6M12 20V9M19 20V4"/></svg>程度</button></div></nav>
-<script src="grammar.js?v=1"></script><script src="app.js?v=2"></script></body></html>
+<script src="grammar.js?v=1"></script><script src="app.js?v=3"></script></body></html>

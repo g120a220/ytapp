@@ -104,7 +104,7 @@ const sound=r=>r.s===undefined?voice(r.en):clip(cur.vid,r.s,r.e);
 const pause=()=>{if(window.speechSynthesis)speechSynthesis.cancel();stopAt=null;if(P&&P.pauseVideo)P.pauseVideo()};
 let lastT=0;setInterval(()=>{const now=Date.now(),dt=(now-lastT)/1e3;lastT=now;if($('#les').hidden||document.hidden)return;
   if((playing()||mode!=='watch')&&dt<2)S.sec[today()]=(S.sec[today()]||0)+dt;
-  if(!playing()||!cur||vid!==cur.vid)return;const t=P.getCurrentTime();
+  if(!playing()||!cur||vid!==cur.vid)return;const t=P.getCurrentTime();if(mode==='watch')caption(t);
   if(mode!=='watch'){if(stopAt!==null&&t>=stopAt+.2)pause();return}
   if(loop===3&&rng&&rng[1]!==null&&t>=cur.lines[rng[1]].e+.15)return void P.seekTo(Math.max(0,cur.lines[rng[0]].s-.15),true);
   const L0=cur.lines[0],LZ=cur.lines.at(-1);if(t>=LZ.e+.4){if(loop===2)return void P.seekTo(Math.max(0,L0.s-.15),true);if(t<LZ.e+3){pause();line=-1;over=true;hint('這段看完了。按播放再聽一次，或去「練習」。');return}}
@@ -129,9 +129,14 @@ $('#tabs').onclick=e=>{const m=e.target.dataset.m;if(m)setMode(m)};
 $('#subs').onclick=e=>{const l=e.target.closest('.ln');if(!l)return;const i=+l.dataset.i,b=e.target.closest('.st');if(b){const k=key(cur.id,i);if(S.srs[k])delete S.srs[k];else S.srs[k]={n:0,d:today()+1};save();b.setAttribute('aria-pressed',!!S.srs[k])}
   else if(loop===3&&rng[1]===null){if(rng[0]===null){rng[0]=i;paint();hint('再點最後一句。只要一句就再點它一次。')}else{rng=[Math.min(rng[0],i),Math.max(rng[0],i)];paint();go(rng[0])}}else go(i)};
 const paint=()=>$$('.ln').forEach(e=>{const i=+e.dataset.i;e.classList.toggle('in',!!rng&&rng[0]!==null&&i>=rng[0]&&i<=(rng[1]??rng[0]))});
+/* 聽模式字幕：長句切成幾個短句輪流出現，早 0.3 秒顯示，唸完就清空 */
+const chunks=t=>{const out=[];let c=[];const w=t.split(/\s+/);w.forEach((x,i)=>{const left=w.length-i;if(c.length&&(c.length>=9&&left>2||c.length>=4&&left>2&&(/[,;:.!?—]$/.test(c.at(-1))||c.length>=6&&/^(and|but|so|because|that|which|who|when|where|if|to|with|for|in|on|at|from)$/i.test(x)))){out.push(c.join(' '));c=[]}c.push(x)});out.push(c.join(' '));return out};
+const spoken=r=>Math.min(r.e,r.s+words(r.en).length*.55+.8);
+function capAt(t){let r;for(const x of cur.lines){if(x.s>t+.3)break;r=x}if(!r||t>spoken(r)+.15)return null;const c=chunks(r.en),all=r.en.length,d=spoken(r)-r.s;let at=r.s,i=0;while(i<c.length-1&&t+.3>=(at+=d*(c[i].length+1)/all))i++;return[c[i],r.zh]}
+let capNow='';function caption(t){if(!document.body.classList.contains('dim'))return;const c=capAt(t),h=c?`${S.txt&2?'':`<b>${esc(c[0])}</b>`}${S.txt&1?'':`<span>${esc(c[1])}</span>`}`:'';if(h!==capNow){capNow=h;$('#cap').innerHTML=h}}
 /* 聽模式：全黑畫面、螢幕不自動關，重複播放目前的循環範圍 */
 let lock;async function awake(){try{lock=await navigator.wakeLock?.request('screen')}catch(e){}}
-function dim(on){document.body.classList.toggle('dim',on);$('#dimb').textContent=on?'離開':'聽模式';if(on)awake();else{lock?.release?.().catch(()=>{});lock=null}}
+function dim(on){document.body.classList.toggle('dim',on);$('#dimb').textContent=on?'離開':'聽模式';capNow='';$('#cap').innerHTML='';if(on)awake();else{lock?.release?.().catch(()=>{});lock=null}}
 $('#dimb').onclick=()=>{const on=!document.body.classList.contains('dim');if(on){setMode('watch');if(!loop||loop===3&&rng[1]===null){loop=2;rng=null;paint();hint('');dock()}}dim(on);if(on&&!playing())$('#d-pp').click();if(line>=0)mark(line)};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.body.classList.contains('dim'))awake()});
 $('#d-prev').onclick=()=>go(line-1);$('#d-next').onclick=()=>go(line+1);
